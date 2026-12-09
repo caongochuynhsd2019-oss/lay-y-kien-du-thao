@@ -156,12 +156,12 @@ function render(force){
 document.addEventListener('focusout',()=>setTimeout(()=>{const a=document.activeElement;if(pending&&!(a&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()},150));
 function drawHeader(){
   let b='';
-  if(canAdmin)b=isAdmin()?`<button class="hb sm" onclick="leaveAdmin()">Thoát quản trị</button>`:`<button class="hb sm" onclick="enterAdmin()">Quản trị</button>`;
+  if(canAdmin)b=isAdmin()?`<button class="hb sm" onclick="logoutAdmin()">Thoát quản trị</button>`:`<button class="hb sm" onclick="enterAdmin()">Quản trị</button>`;
   $('#hbtn').innerHTML=b;
 }
 function enterAdmin(){mode='admin';setNote('');render(true)}
 function leaveAdmin(){mode='user';editing=null;setNote('');render(true)}
-async function logoutAdmin(){await sb.auth.signOut();authUser=null;adminOK=false;mode='user';ops=[];await refreshCloud()}
+async function logoutAdmin(){try{const {error}=await sb.auth.signOut();if(error)throw error;authUser=null;adminOK=false;mode='user';editing=null;ops=[];setNote('Đã thoát tài khoản quản trị. Lần sau vào Quản trị sẽ phải nhập lại Gmail và mật khẩu.');await refreshCloud()}catch(e){setNote('Không thoát được tài khoản quản trị: '+(e.message||e),1);render(true)}}
 
 /* ----- quản trị: đăng nhập / tạo mật khẩu ----- */
 function adminGate(){
