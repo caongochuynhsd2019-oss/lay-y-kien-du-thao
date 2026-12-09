@@ -78,6 +78,7 @@ let db=null,uid='',canAdmin=true,canWrite=true,authUser=null,formPasswords={};
 let forms=[],ops=[],secrets={},adminCfg=null,cfgLoaded=false;
 let sel=null,ready=false,mode='user',adminOK=false,tab='forms',editing=null,note='',noteErr=false,pend=null,pending=false,showPw={};
 let unlocked=[],prof={name:'',unit:''};
+let recoveryEmail='',recoveryStage='login',adminList=[];
 try{prof=JSON.parse(localStorage.getItem('prof')||'{}')}catch(e){}
 try{unlocked=JSON.parse(sessionStorage.getItem('unl')||'[]');formPasswords=JSON.parse(sessionStorage.getItem('form_passwords')||'{}')}catch(e){formPasswords={}}
 try{uid=localStorage.getItem('participant_id')||'';if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uid))uid=crypto.randomUUID();localStorage.setItem('participant_id',uid)}catch(e){uid='00000000-0000-4000-8000-000000000001'}
@@ -129,7 +130,7 @@ async function init(){
   try{
     const {data:{session}}=await sb.auth.getSession(); authUser=session?.user||null;
     await refreshCloud();
-    sb.auth.onAuthStateChange((_event,session)=>{authUser=session?.user||null;adminOK=!!authUser;refreshCloud().catch(e=>{setNote('Không tải được dữ liệu: '+(e.message||e),1);render(true)})});
+    sb.auth.onAuthStateChange((_event,session)=>{authUser=session?.user||null;adminOK=false;Promise.resolve().then(()=>refreshCloud()).catch(e=>{setNote('Không tải được dữ liệu: '+(e.message||e),1);render(true)})});
   }catch(e){$('#app').innerHTML='<div class="card"><h2>Không thể kết nối Supabase</h2>'+esc(e.message||e)+'<p class="mut">Kiểm tra kết nối Internet, Project URL và Publishable key.</p></div>'}
 }
 const cur=()=>forms.find(f=>f.id===sel);
@@ -160,28 +161,75 @@ function drawHeader(){
   $('#hbtn').innerHTML=b;
 }
 function enterAdmin(){mode='admin';setNote('');render(true)}
-function leaveAdmin(){mode='user';editing=null;setNote('');render(true)}
+function leaveAdmin(){if(authUser){logoutAdmin();return}mode='user';editing=null;recoveryStage='login';setNote('');render(true)}
 async function logoutAdmin(){try{const {error}=await sb.auth.signOut();if(error)throw error;authUser=null;adminOK=false;mode='user';editing=null;ops=[];setNote('Đã thoát tài khoản quản trị. Lần sau vào Quản trị sẽ phải nhập lại Gmail và mật khẩu.');await refreshCloud()}catch(e){setNote('Không thoát được tài khoản quản trị: '+(e.message||e),1);render(true)}}
 
 /* ----- quản trị: đăng nhập / tạo mật khẩu ----- */
 function adminGate(){
-  return `<div class="card"><h2>Đăng nhập quản trị</h2>
-  <p class="mut">Đăng nhập bằng Gmail và mật khẩu quản trị đã được cấp.</p>
-  <label for="ae">Gmail quản trị</label><input id="ae" type="email" autocomplete="username" value="caongochuynh19mtp@gmail.com">
-  <label for="ap1">Mật khẩu</label><input id="ap1" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')loginAdmin()">
-  <div class="row" style="margin-top:12px"><button class="p" onclick="loginAdmin()">Đăng nhập</button><button onclick="leaveAdmin()">Quay lại</button></div>
-  <div style="margin-top:10px"><button type="button" class="sm" style="border:0;background:transparent;color:var(--pri);padding:4px 0;text-decoration:underline" onclick="showForgotAdminPw()">Quên mật khẩu?</button></div></div>`;
+  if(recoveryStage==='request')return `<div class="card"><h2>Quên mật khẩu quản trị</h2><p class="mut">Nhập Gmail quản trị để nhận mã OTP.</p><label for="recoveryEmail">Gmail</label><input id="recoveryEmail" type="email" value="${esc(recoveryEmail)}" autocomplete="email"><div class="row" style="margin-top:12px"><button class="p" onclick="sendRecoveryOtp()">Gửi mã OTP</button><button onclick="recoveryStage='login';render(true)">Quay lại đăng nhập</button></div></div>`;
+  if(recoveryStage==='verify')return `<div class="card"><h2>Xác minh OTP</h2><p class="mut">Mã xác minh đã gửi đến ${esc(recoveryEmail)}. Nhập mã 6 chữ số trong email.</p><label for="recoveryOtp">Mã OTP</label><input id="recoveryOtp" inputmode="numeric" maxlength="6" autocomplete="one-time-code"><div class="row" style="margin-top:12px"><button class="p" onclick="verifyRecoveryOtp()">Xác minh mã</button><button onclick="recoveryStage='request';render(true)">Gửi lại / đổi Gmail</button></div></div>`;
+  if(recoveryStage==='password')return `<div class="card"><h2>Đặt mật khẩu mới</h2><label for="recoveryPw">Mật khẩu mới</label><input id="recoveryPw" type="password" autocomplete="new-password"><label for="recoveryPw2">Nhập lại mật khẩu mới</label><input id="recoveryPw2" type="password" autocomplete="new-password"><div class="row" style="margin-top:12px"><button class="p" onclick="saveRecoveredPassword()">Lưu mật khẩu mới</button></div></div>`;
+  return `<div class="card"><h2>Đăng nhập quản trị</h2><p class="mut">Đăng nhập bằng Gmail và mật khẩu quản trị đã được cấp.</p><label for="ae">Gmail quản trị</label><input id="ae" type="email" autocomplete="username" value="caongochuynh19mtp@gmail.com"><label for="ap1">Mật khẩu</label><input id="ap1" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')loginAdmin()"><div class="row" style="margin-top:12px"><button class="p" onclick="loginAdmin()">Đăng nhập</button><button onclick="leaveAdmin()">Quay lại</button></div><div style="margin-top:10px"><button type="button" class="sm" style="border:0;background:transparent;color:var(--pri);padding:4px 0;text-decoration:underline" onclick="showForgotAdminPw()">Quên mật khẩu?</button></div></div>`;
 }
+
 async function setupAdmin(){setNote('Tài khoản quản trị được tạo trong Supabase Authentication, không tạo mật khẩu tại website.',1);render(true)}
 async function loginAdmin(){
   const email=$('#ae').value.trim(),password=$('#ap1').value;
-  try{const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;authUser=data.user;adminOK=true;setNote('Đăng nhập quản trị thành công.');await refreshCloud()}
-  catch(e){setNote('Đăng nhập không thành công: '+(e.message||e),1);render(true)}
+  try{
+    const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;
+    authUser=data.user;
+    const {data:isAdm,error:checkErr}=await sb.rpc('is_app_admin');if(checkErr)throw checkErr;
+    if(!isAdm){await sb.auth.signOut({scope:'local'});authUser=null;adminOK=false;throw new Error('Tài khoản này chưa được cấp quyền quản trị.');}
+    adminOK=true;mode='admin';setNote('Đăng nhập quản trị thành công.');await refreshCloud();
+  }catch(e){setNote('Đăng nhập không thành công: '+(e.message||e),1);render(true)}
 }
-async function showForgotAdminPw(){
-  const email=$('#ae')?.value.trim()||'caongochuynh19mtp@gmail.com';
-  if(!email){setNote('Nhập Gmail quản trị trước khi yêu cầu đặt lại mật khẩu.',1);return}
-  try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split('#')[0]});if(error)throw error;setNote('Đã gửi hướng dẫn đặt lại mật khẩu đến Gmail nếu địa chỉ này có tài khoản. Kiểm tra cả thư rác.',0)}catch(e){setNote('Không gửi được email đặt lại mật khẩu: '+e.message,1)}render(true)
+function showForgotAdminPw(){
+  recoveryEmail=$('#ae')?.value.trim()||'';recoveryStage='request';
+  if(!recoveryEmail){setNote('Nhập Gmail quản trị trước khi yêu cầu mã OTP.',1);return render(true)}
+  render(true);
+}
+async function sendRecoveryOtp(){
+  recoveryEmail=$('#recoveryEmail')?.value.trim()||recoveryEmail;
+  if(!/^\S+@\S+\.\S+$/.test(recoveryEmail)){setNote('Vui lòng nhập Gmail hợp lệ.',1);return render(true)}
+  try{
+    const {error}=await sb.auth.resetPasswordForEmail(recoveryEmail);
+    if(error)throw error;
+    recoveryStage='verify';setNote('Đã gửi mã xác minh. Mở email, lấy mã OTP và nhập bên dưới. Kiểm tra cả thư rác.',0);
+  }catch(e){setNote('Không gửi được mã OTP: '+(e.message||e),1)}
+  render(true);
+}
+async function verifyRecoveryOtp(){
+  const token=$('#recoveryOtp')?.value.trim()||'';
+  if(!/^\d{6}$/.test(token)){setNote('Mã OTP phải gồm 6 chữ số.',1);return render(true)}
+  try{
+    const {data,error}=await sb.auth.verifyOtp({email:recoveryEmail,token,type:'recovery'});if(error)throw error;
+    authUser=data.user;recoveryStage='password';setNote('Mã OTP chính xác. Hãy đặt mật khẩu mới.',0);
+  }catch(e){setNote('Mã OTP không hợp lệ hoặc đã hết hạn: '+(e.message||e),1)}
+  render(true);
+}
+async function saveRecoveredPassword(){
+  const a=$('#recoveryPw')?.value||'',b=$('#recoveryPw2')?.value||'';
+  if(a!==b){setNote('Hai mật khẩu nhập lại không trùng nhau.',1);return render(true)}
+  if(!strongPw(a)){setNote(PWMSG,1);return render(true)}
+  try{const {error}=await sb.auth.updateUser({password:a});if(error)throw error;await sb.auth.signOut({scope:'local'});authUser=null;adminOK=false;mode='admin';recoveryStage='login';setNote('Đổi mật khẩu thành công. Hãy đăng nhập lại bằng mật khẩu mới.',0)}
+  catch(e){setNote('Không đổi được mật khẩu: '+(e.message||e),1)}
+  render(true);
+}
+
+async function loadAdminList(){
+  try{const {data,error}=await sb.rpc('admin_list_admins');if(error)throw error;adminList=data||[]}
+  catch(e){adminList=[];setNote('Không tải được danh sách quản trị viên. Hãy chạy file SQL đi kèm: '+e.message,1)}
+}
+async function addAdmin(){
+  const email=$('#newAdminEmail')?.value.trim().toLowerCase()||'';
+  if(!/^\S+@\S+\.\S+$/.test(email)){setNote('Vui lòng nhập Gmail hợp lệ.',1);return render(true)}
+  try{const {error}=await sb.rpc('admin_add_admin',{p_email:email});if(error)throw error;setNote('Đã cấp quyền quản trị cho '+email+'.',0);await loadAdminList()}
+  catch(e){setNote('Không thêm được quản trị viên: '+(e.message||e),1)}render(true)
+}
+async function removeAdmin(userId,email){
+  if(!confirm('Xóa quyền quản trị của '+email+'?'))return;
+  try{const {error}=await sb.rpc('admin_remove_admin',{p_user_id:userId});if(error)throw error;setNote('Đã xóa quyền quản trị của '+email+'.');await loadAdminList()}
+  catch(e){setNote('Không xóa được quản trị viên: '+(e.message||e),1)}render(true)
 }
 
 async function changeAdminPw(){
@@ -197,7 +245,7 @@ async function changeAdminPw(){
 function adminView(){
   let h=`<div class="tabs"><button class="${tab==='forms'?'on':''}" onclick="tab='forms';render(true)">Biểu mẫu</button><button class="${tab==='people'?'on':''}" onclick="tab='people';render(true)">Thống kê theo người</button><button class="${tab==='set'?'on':''}" onclick="tab='set';render(true)">Cài đặt</button></div>`;
   if(tab==='people')return h+peopleView();
-  if(tab==='set')return h+`<div class="card"><h2>Đổi mật khẩu quản trị</h2><p class="mut">Mật khẩu được quản lý bởi Supabase Auth.</p><label for="cp1">Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ, số và ký tự đặc biệt)</label><input id="cp1" type="password" autocomplete="new-password"><div style="margin-top:12px"><button class="p" onclick="changeAdminPw()">Đổi mật khẩu</button></div></div><div class="card"><h2>Phiên quản trị</h2><p class="mut">${esc(authUser?.email||'')}</p><button class="d" onclick="logoutAdmin()">Đăng xuất tài khoản quản trị</button></div>`;
+  if(tab==='set'){if(!cfgLoaded){cfgLoaded=true;loadAdminList().then(()=>render(true))}return h+`<div class="card"><h2>Quản lý quản trị viên</h2><p class="mut">Email phải là tài khoản đã đăng ký trong Supabase Authentication. Không thể xóa quản trị viên chính.</p><label for="newAdminEmail">Gmail quản trị viên mới</label><input id="newAdminEmail" type="email" placeholder="ten@gmail.com"><div style="margin-top:10px"><button class="p" onclick="addAdmin()">+ Thêm quản trị viên</button></div>${adminList.length?adminList.map(a=>`<div class="it"><b>${esc(a.email||'')}</b><div class="row" style="justify-content:space-between;margin-top:6px"><span class="mut">${a.is_primary?'Quản trị viên chính':'Quản trị viên'}</span>${a.is_primary?'':`<button class="d sm" onclick="removeAdmin('${esc(a.user_id)}','${esc(a.email)}')">Xóa quyền</button>`}</div></div>`).join(''):'<p class="mut">Chưa tải được danh sách hoặc chưa có dữ liệu quản trị viên.</p>'}</div><div class="card"><h2>Đổi mật khẩu quản trị</h2><p class="mut">Mật khẩu cần tối thiểu 8 ký tự, gồm chữ, số và ký tự đặc biệt.</p><label for="cp1">Mật khẩu mới</label><input id="cp1" type="password" autocomplete="new-password"><div style="margin-top:12px"><button class="p" onclick="changeAdminPw()">Đổi mật khẩu</button></div></div><div class="card"><h2>Phiên quản trị</h2><p class="mut">${esc(authUser?.email||'')}</p><button class="d" onclick="logoutAdmin()">Đăng xuất tài khoản quản trị</button></div>`;}
   h+=`<div class="card"><button class="p" onclick="editing='new';render(true)">+ Tạo biểu mẫu mới</button>${editing==='new'?formEditor(null):''}</div>`;
   if(!forms.length)h+='<div class="card">Chưa có biểu mẫu nào.</div>';
   forms.forEach(f=>{const n=respsOf(f.id).length;h+=`<div class="card doc ${f.id===sel?'on':''}" onclick="sel='${f.id}';editing=null;setNote('');render(true)"><b>${esc(f.title)}</b><span class="mut">${esc(f.number||'')}${f.deadline?' · Hạn góp ý: '+fd(f.deadline):''} · ${n} ý kiến</span> <span class="pill ${closed(f)?'shut':'open'}">${closed(f)?'Đã khóa':'Đang mở'}</span></div>`});
