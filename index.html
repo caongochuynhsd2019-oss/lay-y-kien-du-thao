@@ -1,0 +1,423 @@
+<title>Lấy ý kiến dự thảo văn bản</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/docx@7.8.2/build/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+/* Bố cục: thanh tiêu đề xanh, một cột nội dung 880px; người điền chỉ thấy form của mình, quản trị có thêm thống kê và xuất file. */
+:root{--bg:#f4f6f5;--card:#fff;--tx:#18211c;--mut:#5f6d65;--bd:#d9e0dc;--pri:#1b7a3e;--pri-tx:#fff;--soft:#e8f3ec;--ok:#1a7f4b;--warn:#a15c00;--no:#b3261e;--font:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121715;--card:#1a211e;--tx:#e6ece8;--mut:#9aa8a0;--bd:#2c3731;--pri:#4fc787;--pri-tx:#10221a;--soft:#1f2e26;--ok:#5fcf93;--warn:#e5a84a;--no:#ef8a84;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121715;--card:#1a211e;--tx:#e6ece8;--mut:#9aa8a0;--bd:#2c3731;--pri:#4fc787;--pri-tx:#10221a;--soft:#1f2e26;--ok:#5fcf93;--warn:#e5a84a;--no:#ef8a84;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--tx);font:15px/1.55 var(--font)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--pri);z-index:10}
+.wrap{max-width:880px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{background:var(--pri);color:var(--pri-tx);padding-block:14px}
+header .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header h1{margin:0;font-size:18px;line-height:1.3;text-wrap:balance}
+header p{margin:2px 0 0;font-size:13px;opacity:.9}
+header .hb{background:transparent;color:var(--pri-tx);border-color:color-mix(in srgb,var(--pri-tx) 55%,transparent)}
+main{padding-block:16px 36px;display:grid;gap:12px;min-width:0}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:14px;min-width:0}
+h2{font-size:16px;margin:0 0 6px;text-wrap:balance}h3{font-size:14px;margin:12px 0 6px}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 4px}
+input,select,textarea{width:100%;font:inherit;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:8px;padding:9px 10px}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--pri);outline-offset:1px}
+textarea{min-height:96px;resize:vertical}
+button{font:inherit;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:8px;padding:9px 14px;cursor:pointer}
+button:hover{border-color:var(--pri)}
+button.p{background:var(--pri);color:var(--pri-tx);border-color:var(--pri);font-weight:600}
+button.d{color:var(--no)}
+button.sm{padding:5px 10px;font-size:13px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 12px}
+.doc{cursor:pointer}.doc.on{border-color:var(--pri);box-shadow:0 0 0 1px var(--pri)}
+.doc b{display:block;overflow-wrap:anywhere}
+.mut{color:var(--mut);font-size:13px}
+.pill{display:inline-block;font-size:12px;padding:1px 9px;border-radius:99px;border:1px solid var(--bd);white-space:nowrap}
+.pill.open{color:var(--ok);border-color:var(--ok)}.pill.shut{color:var(--no);border-color:var(--no)}
+.v1{color:var(--ok)}.v2{color:var(--warn)}.v3{color:var(--no)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:8px 0}
+.stats span{text-align:center;border:1px solid var(--bd);border-radius:8px;padding:8px 6px;font-size:13px;background:var(--bg)}
+.stats b{display:block;font-size:22px;font-variant-numeric:tabular-nums}
+.msg{padding:10px 12px;border-radius:8px;background:var(--soft);border:1px solid var(--bd);font-size:14px;overflow-wrap:anywhere}
+.msg.err{border-color:var(--no);color:var(--no)}
+.tabs{display:flex;gap:6px}.tabs button.on{background:var(--soft);border-color:var(--pri);font-weight:600}
+.it{border:1px solid var(--bd);border-radius:8px;padding:10px;margin-top:10px}
+.itv{border-left:3px solid var(--pri);padding-left:10px;margin-top:8px}
+.itv p,.rp p{margin:3px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.rp{border-top:1px solid var(--bd);padding:12px 0}.rp:first-of-type{border-top:0}
+.tm{font-variant-numeric:tabular-nums}
+.bars{display:grid;gap:4px;margin-top:6px}
+.bar{display:grid;grid-template-columns:84px 1fr 28px;gap:8px;align-items:center;font-size:12px;color:var(--mut)}
+.bar i{display:block;height:10px;background:var(--pri);border-radius:3px;min-width:2px}
+.vw iframe{width:100%;height:70vh;border:1px solid var(--bd);border-radius:8px;background:#fff}.vw img{max-width:100%;border-radius:8px}
+.vw.full{position:fixed;inset:0;z-index:50;background:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;flex-direction:column}
+.vw.full iframe{height:auto;flex:1;min-height:0}
+.modal{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px}
+.modal .card{max-width:420px;width:100%}
+footer{text-align:center;color:var(--mut);font-size:13px;padding:6px 16px 24px}
+.sec{overflow-x:auto}
+</style>
+
+<header><div class="wrap"><div><h1>Phần mềm “Lấy ý kiến đóng góp dự thảo văn bản”</h1><p>Ban Chỉ đạo Chuyển đổi số Phường Sa Đéc</p></div><div id="hbtn"></div></div></header>
+<div class="wrap"><main id="app"><div class="card">Đang tải…</div></main></div>
+<footer>Dữ liệu được đồng bộ trực tuyến qua Supabase.</footer>
+<div id="modal"></div>
+
+<script>
+const SUPABASE_URL='https://xflttzsubtqpgihsmhtg.supabase.co';
+const SUPABASE_ANON_KEY='sb_publishable_jM0A9oS3Z2dD-5JVMCdXBA_n7WxgE2N';
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VOTES=['Đồng ý','Đồng ý có góp ý','Không đồng ý'],VC=['v1','v2','v3'];
+let db=null,uid='',canAdmin=true,canWrite=true,authUser=null,formPasswords={};
+let forms=[],ops=[],secrets={},adminCfg=null,cfgLoaded=false;
+let sel=null,ready=false,mode='user',adminOK=false,tab='forms',editing=null,note='',noteErr=false,pend=null,pending=false,showPw={};
+let unlocked=[],prof={name:'',unit:''};
+try{prof=JSON.parse(localStorage.getItem('prof')||'{}')}catch(e){}
+try{unlocked=JSON.parse(sessionStorage.getItem('unl')||'[]');formPasswords=JSON.parse(sessionStorage.getItem('form_passwords')||'{}')}catch(e){formPasswords={}}
+try{uid=localStorage.getItem('participant_id')||'';if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uid))uid=crypto.randomUUID();localStorage.setItem('participant_id',uid)}catch(e){uid='00000000-0000-4000-8000-000000000001'}
+
+/* ---------- tiện ích ---------- */
+const p2=n=>String(n).padStart(2,'0');
+const PWMSG='Mật khẩu cần tối thiểu 8 ký tự, gồm chữ cái, chữ số và ký tự đặc biệt (ví dụ: ! @ # $ %).';
+const strongPw=p=>p.length>=8&&/[A-Za-zÀ-ỹ]/.test(p)&&/[0-9]/.test(p)&&/[^A-Za-zÀ-ỹ0-9\s]/.test(p);
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+const closed=f=>!!f.locked||(!!f.deadline&&today()>f.deadline);
+const fmt=t=>t?new Date(t).toLocaleString('vi-VN'):'';
+const fd=s=>s?s.split('-').reverse().join('/'):'';
+const clean=o=>JSON.parse(JSON.stringify(o));
+const slug=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^A-Za-z0-9]+/g,'_').slice(0,40);
+function cyrb(s){let a=0xdeadbeef,b=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,2654435761);b=Math.imul(b^c,1597334677)}a=Math.imul(a^(a>>>16),2246822507)^Math.imul(b^(b>>>13),3266489909);b=Math.imul(b^(b>>>16),2246822507)^Math.imul(a^(a>>>13),3266489909);return(4294967296*(2097151&b)+(a>>>0)).toString(16)}
+async function H(s){try{if(window.crypto&&window.crypto.subtle){const b=await window.crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}}catch(e){}return'x'+cyrb(s)}
+const salt=()=>Math.random().toString(36).slice(2,12)+Date.now().toString(36);
+function setNote(t,err){note=t;noteErr=!!err}
+function ask(text,label,fn){pend={text,label,fn};drawModal()}
+function drawModal(){const m=$('#modal');if(!pend){m.innerHTML='';return}m.innerHTML=`<div class="modal"><div class="card"><p style="margin:0 0 12px">${esc(pend.text)}</p><div class="row" style="justify-content:flex-end"><button onclick="pend=null;drawModal()">Hủy</button><button class="p" onclick="runPend()">${esc(pend.label)}</button></div></div></div>`}
+async function runPend(){const f=pend.fn;pend=null;drawModal();await f()}
+
+/* ---------- Supabase: dữ liệu dùng chung giữa các máy ---------- */
+function mapOpinionRows(rows){
+  const grouped={};
+  for(const row of rows||[]){
+    const pid=row.participant_id;
+    if(!grouped[pid])grouped[pid]={id:pid,byForm:{}};
+    grouped[pid].byForm[row.form_id]={...row.payload,_rowid:row.id,at:row.payload?.at||new Date(row.updated_at).getTime(),firstAt:row.payload?.firstAt||new Date(row.created_at).getTime()};
+  }
+  return Object.values(grouped);
+}
+async function refreshCloud(){
+  if(authUser){const {data:isAdm,error:ae}=await sb.rpc('is_app_admin');if(ae)throw ae;adminOK=!!isAdm}else adminOK=false;
+  unlocked=unlocked.filter(id=>!!formPasswords[id]);
+  const {data:fd,error:fe}=await sb.rpc('list_public_forms'); if(fe)throw fe;
+  forms=(fd||[]).map(x=>({id:x.id,...x.data,at:new Date(x.created_at).getTime()})).sort((a,b)=>(b.at||0)-(a.at||0));
+  if(!sel||!forms.some(f=>f.id===sel))sel=forms[0]?.id||null;
+  if(adminOK){
+    const {data:rows,error}=await sb.from('lykd_opinions').select('*'); if(error)throw error;
+    ops=mapOpinionRows(rows);
+  }else if(sel){
+    const {data,error}=await sb.rpc('public_get_my_opinion',{p_form_id:sel,p_participant_id:uid}); if(error)throw error;
+    ops=[{id:uid,byForm:data?{[sel]:data}:{}}];
+  }else ops=[];
+  ready=true;render(true);
+}
+async function init(){
+  try{
+    const {data:{session}}=await sb.auth.getSession(); authUser=session?.user||null;
+    await refreshCloud();
+    sb.auth.onAuthStateChange((_event,session)=>{authUser=session?.user||null;adminOK=!!authUser;refreshCloud().catch(e=>{setNote('Không tải được dữ liệu: '+(e.message||e),1);render(true)})});
+  }catch(e){$('#app').innerHTML='<div class="card"><h2>Không thể kết nối Supabase</h2>'+esc(e.message||e)+'<p class="mut">Kiểm tra kết nối Internet, Project URL và Publishable key.</p></div>'}
+}
+const cur=()=>forms.find(f=>f.id===sel);
+const mine=fid=>{const o=ops.find(x=>x.id===uid);return o&&o.byForm?o.byForm[fid]:null};
+function respsOf(fid){return ops.map(o=>o.byForm&&o.byForm[fid]?{uid:o.id,...o.byForm[fid]}:null).filter(Boolean).sort((a,b)=>(a.firstAt||a.at||0)-(b.firstAt||b.at||0))}
+const isAdmin=()=>mode==='admin'&&adminOK&&canAdmin;
+
+/* ---------- vẽ giao diện ---------- */
+async function selectForm(id){sel=id;setNote('');try{await refreshCloud()}catch(e){setNote('Không tải được biểu mẫu: '+e.message,1);render(true)}}
+function render(force){
+  if(!ready)return;
+  const a=document.activeElement;
+  if(!force&&a&&a!==document.body&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)){pending=true;return}
+  if(document.querySelector('#vw.full'))return;
+  pending=false;
+  drawHeader();
+  let h='';
+  if(note)h+=`<div class="msg ${noteErr?'err':''}">${esc(note)}</div>`;
+  if(mode==='admin'&&!isAdmin())h+=adminGate();
+  else if(isAdmin())h+=adminView();
+  else h+=userView();
+  $('#app').innerHTML=h;
+}
+document.addEventListener('focusout',()=>setTimeout(()=>{const a=document.activeElement;if(pending&&!(a&&a.closest&&a.closest('#app')&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)))render()},150));
+function drawHeader(){
+  let b='';
+  if(canAdmin)b=isAdmin()?`<button class="hb sm" onclick="leaveAdmin()">Thoát quản trị</button>`:`<button class="hb sm" onclick="enterAdmin()">Quản trị</button>`;
+  $('#hbtn').innerHTML=b;
+}
+function enterAdmin(){mode='admin';setNote('');render(true)}
+function leaveAdmin(){mode='user';editing=null;setNote('');render(true)}
+async function logoutAdmin(){await sb.auth.signOut();authUser=null;adminOK=false;mode='user';ops=[];await refreshCloud()}
+
+/* ----- quản trị: đăng nhập / tạo mật khẩu ----- */
+function adminGate(){
+  return `<div class="card"><h2>Đăng nhập quản trị</h2>
+  <p class="mut">Đăng nhập bằng Gmail và mật khẩu quản trị đã được cấp.</p>
+  <label for="ae">Gmail quản trị</label><input id="ae" type="email" autocomplete="username" value="caongochuynh19mtp@gmail.com">
+  <label for="ap1">Mật khẩu</label><input id="ap1" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')loginAdmin()">
+  <div class="row" style="margin-top:12px"><button class="p" onclick="loginAdmin()">Đăng nhập</button><button onclick="leaveAdmin()">Quay lại</button></div>
+  <div style="margin-top:10px"><button type="button" class="sm" style="border:0;background:transparent;color:var(--pri);padding:4px 0;text-decoration:underline" onclick="showForgotAdminPw()">Quên mật khẩu?</button></div></div>`;
+}
+async function setupAdmin(){setNote('Tài khoản quản trị được tạo trong Supabase Authentication, không tạo mật khẩu tại website.',1);render(true)}
+async function loginAdmin(){
+  const email=$('#ae').value.trim(),password=$('#ap1').value;
+  try{const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;authUser=data.user;adminOK=true;setNote('Đăng nhập quản trị thành công.');await refreshCloud()}
+  catch(e){setNote('Đăng nhập không thành công: '+(e.message||e),1);render(true)}
+}
+async function showForgotAdminPw(){
+  const email=$('#ae')?.value.trim()||'caongochuynh19mtp@gmail.com';
+  if(!email){setNote('Nhập Gmail quản trị trước khi yêu cầu đặt lại mật khẩu.',1);return}
+  try{const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.href.split('#')[0]});if(error)throw error;setNote('Đã gửi hướng dẫn đặt lại mật khẩu đến Gmail nếu địa chỉ này có tài khoản. Kiểm tra cả thư rác.',0)}catch(e){setNote('Không gửi được email đặt lại mật khẩu: '+e.message,1)}render(true)
+}
+
+async function changeAdminPw(){
+  const a=$('#cp1').value;
+  if(!strongPw(a)){setNote(PWMSG,1);return render(true)}
+  try{const {error}=await sb.auth.updateUser({password:a});if(error)throw error;setNote('Đã đổi mật khẩu quản trị.')}catch(e){setNote('Không đổi được mật khẩu: '+e.message,1)}
+  render(true)
+}
+
+
+
+/* ----- quản trị: giao diện chính ----- */
+function adminView(){
+  let h=`<div class="tabs"><button class="${tab==='forms'?'on':''}" onclick="tab='forms';render(true)">Biểu mẫu</button><button class="${tab==='people'?'on':''}" onclick="tab='people';render(true)">Thống kê theo người</button><button class="${tab==='set'?'on':''}" onclick="tab='set';render(true)">Cài đặt</button></div>`;
+  if(tab==='people')return h+peopleView();
+  if(tab==='set')return h+`<div class="card"><h2>Đổi mật khẩu quản trị</h2><p class="mut">Mật khẩu được quản lý bởi Supabase Auth.</p><label for="cp1">Mật khẩu mới (tối thiểu 8 ký tự, gồm chữ, số và ký tự đặc biệt)</label><input id="cp1" type="password" autocomplete="new-password"><div style="margin-top:12px"><button class="p" onclick="changeAdminPw()">Đổi mật khẩu</button></div></div><div class="card"><h2>Phiên quản trị</h2><p class="mut">${esc(authUser?.email||'')}</p><button class="d" onclick="logoutAdmin()">Đăng xuất tài khoản quản trị</button></div>`;
+  h+=`<div class="card"><button class="p" onclick="editing='new';render(true)">+ Tạo biểu mẫu mới</button>${editing==='new'?formEditor(null):''}</div>`;
+  if(!forms.length)h+='<div class="card">Chưa có biểu mẫu nào.</div>';
+  forms.forEach(f=>{const n=respsOf(f.id).length;h+=`<div class="card doc ${f.id===sel?'on':''}" onclick="sel='${f.id}';editing=null;setNote('');render(true)"><b>${esc(f.title)}</b><span class="mut">${esc(f.number||'')}${f.deadline?' · Hạn góp ý: '+fd(f.deadline):''} · ${n} ý kiến</span> <span class="pill ${closed(f)?'shut':'open'}">${closed(f)?'Đã khóa':'Đang mở'}</span></div>`});
+  const d=cur();if(d)h+=adminDetail(d);
+  return h;
+}
+function formEditor(f){
+  const e=!!f;
+  return `<div style="margin-top:6px"><h3>${e?'Sửa biểu mẫu':'Biểu mẫu mới'}</h3>
+  <label for="nt">Tên văn bản *</label><input id="nt" value="${esc(f?.title)}">
+  <div class="grid2"><div><label for="nn">Số/ký hiệu</label><input id="nn" value="${esc(f?.number)}"></div><div><label for="nd">Hạn góp ý (khóa biểu mẫu sau ngày này)</label><input id="nd" type="date" value="${esc(f?.deadline)}"></div></div>
+  <label for="ns">Trích yếu / nội dung cần góp ý</label><textarea id="ns">${esc(f?.summary)}</textarea>
+  <label for="nl">Đường dẫn xem văn bản (nếu có)</label><input id="nl" placeholder="https://…" value="${esc(f?.link)}">
+  <label for="nfile">${e&&f.fileId?'Thay tệp đính kèm':'Tệp văn bản đính kèm'} (PDF hoặc ảnh, tối đa 20 MB)</label><input id="nfile" type="file" accept=".pdf,image/*,.txt,.md">
+  <label for="npw">${e?'Mật khẩu điền biểu mẫu (để trống nếu giữ nguyên)':'Mật khẩu điền biểu mẫu * (tối thiểu 8 ký tự, gồm chữ, số và ký tự đặc biệt; gửi cho người tham gia)'}</label><input id="npw" type="text" autocomplete="off" placeholder="${e?'Giữ nguyên':''}">
+  <div class="row" style="margin-top:12px"><button class="p" onclick="saveForm(${e?`'${f.id}'`:'null'})">Lưu biểu mẫu</button><button onclick="editing=null;setNote('');render(true)">Hủy</button></div></div>`;
+}
+async function upl(file){
+  if(!file)return{};
+  try{if(file.size>20*1024*1024)throw new Error('tệp vượt quá 20 MB');const path=Date.now().toString(36)+'_'+slug(file.name);const {error}=await sb.storage.from('lykd-draft-documents').upload(path,file,{upsert:true,contentType:file.type||'application/octet-stream'});if(error)throw error;return{fileId:path,fileName:file.name,fileType:file.type||'application/octet-stream'}}
+  catch(e){setNote('Không tải được tệp lên Supabase: '+(e.message||e),1);render(true);return null}
+}
+async function deleteLocalFile(id){if(!id)return;const {error}=await sb.storage.from('lykd-draft-documents').remove([id]);if(error)throw error}
+async function getLocalFile(id){const {data,error}=await sb.storage.from('lykd-draft-documents').download(id);if(error)throw error;return{blob:data,name:id.split('_').slice(1).join('_'),type:data.type}}
+
+async function saveForm(id){
+  const t=$('#nt').value.trim(),pw=$('#npw').value.trim();
+  if(!t){setNote('Hãy nhập tên văn bản.',1);return render(true)}
+  if(!id&&!pw){setNote('Hãy đặt mật khẩu điền biểu mẫu.',1);return render(true)}
+  if(pw&&!strongPw(pw)){setNote(PWMSG,1);return render(true)}
+  const fl=$('#nfile').files[0];if(fl){setNote('Đang tải tệp lên…');render(true)}
+  const f=await upl(fl);if(f===null)return;
+  const old=id?forms.find(x=>x.id===id):null, fid=id||('f'+Date.now());
+  const rec={title:t,number:$('#nn').value.trim(),deadline:$('#nd').value,summary:$('#ns').value.trim(),link:$('#nl').value.trim(),locked:!!old?.locked,at:old?.at||Date.now(),...(old?{fileId:old.fileId||'',fileName:old.fileName||'',fileType:old.fileType||''}:{}),...f};
+  try{const {error}=await sb.rpc('admin_save_form',{p_id:fid,p_data:rec,p_password:pw||null});if(error)throw error;if(old&&f.fileId&&old.fileId)await deleteLocalFile(old.fileId).catch(()=>{});if(pw){formPasswords[fid]=pw;try{sessionStorage.setItem('form_passwords',JSON.stringify(formPasswords))}catch(e){}}sel=fid;editing=null;setNote('Đã lưu biểu mẫu. Hãy lưu mật khẩu này để cấp cho người tham gia.');await refreshCloud()}
+  catch(e){setNote('Không lưu được biểu mẫu: '+(e.message||e),1)}
+  render(true)
+}
+
+async function toggleLock(){
+  const d=cur();
+  try{const next={...d,locked:!d.locked};const {error}=await sb.rpc('admin_save_form',{p_id:d.id,p_data:next,p_password:null});if(error)throw error;setNote(d.locked?'Đã mở lại biểu mẫu (nhớ kiểm tra hạn góp ý).':'Đã khóa biểu mẫu.');await refreshCloud()}catch(e){setNote('Không cập nhật được: '+(e.message||e.code),1)}
+  render(true)
+}
+function adminDetail(d){
+  const list=respsOf(d.id),cnt=VOTES.map(v=>list.filter(r=>r.vote===v).length);
+  let h=`<div class="card"><h2>${esc(d.title)}</h2><div class="mut">${esc(d.number||'')}${d.deadline?' · Hạn góp ý: '+fd(d.deadline):' · Chưa đặt hạn'} · <span class="${closed(d)?'v3':'v1'}">${closed(d)?(d.locked?'Đã khóa thủ công':'Đã hết hạn, biểu mẫu tự khóa'):'Đang nhận ý kiến'}</span></div>`;
+  if(d.summary)h+=`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(d.summary)}</p>`;
+  if(/^https:\/\//.test(d.link||''))h+=`<p><a href="${esc(d.link)}" target="_blank" rel="noopener">Xem toàn văn văn bản</a></p>`;
+  if(d.fileId)h+=viewer(d);
+  const pw=formPasswords[d.id];
+  h+=`<p class="mut">Mật khẩu biểu mẫu được mã hóa và không thể xem lại sau khi lưu. ${pw?`Mật khẩu vừa đặt: <b>${esc(pw)}</b> (hãy lưu lại ngay).`: 'Nếu quên mật khẩu, hãy sửa biểu mẫu và đặt mật khẩu mới.'}</p>`;
+  h+=`<div class="row"><button class="sm" onclick="editing='${d.id}';render(true)">Sửa / gia hạn</button><button class="sm" onclick="toggleLock()">${d.locked?'Mở lại biểu mẫu':'Khóa ngay'}</button><button class="sm" onclick="exportXlsx()">Xuất Excel</button><button class="sm" onclick="exportDoc()">Xuất Word</button><button class="sm d" onclick="delForm()">Xóa biểu mẫu</button></div>`;
+  if(editing===d.id)h+=formEditor(d);
+  h+='</div>';
+  h+=`<div class="card"><h2>Kết quả lấy ý kiến (${list.length})</h2><div class="stats">${VOTES.map((v,i)=>`<span class="${VC[i]}"><b>${cnt[i]}</b>${v}</span>`).join('')}</div>`;
+  if(list.length){
+    const days={};list.forEach(r=>{const k=new Date(r.firstAt||r.at).toISOString().slice(0,10);days[k]=(days[k]||0)+1});
+    const ks=Object.keys(days).sort(),mx=Math.max(...ks.map(k=>days[k]));
+    h+=`<h3>Số ý kiến theo ngày gửi lần đầu</h3><div class="bars">${ks.map(k=>`<div class="bar"><span class="tm">${fd(k)}</span><i style="width:${Math.round(days[k]/mx*100)}%"></i><span class="tm">${days[k]}</span></div>`).join('')}</div>`;
+  }
+  h+='</div>';
+  h+=`<div class="card"><h2>Chi tiết từng người</h2>`;
+  if(!list.length)h+='<div class="mut">Chưa có ý kiến nào.</div>';
+  list.forEach((r,i)=>{h+=`<div class="rp"><div class="row" style="justify-content:space-between;align-items:flex-start;flex-wrap:nowrap"><div style="min-width:0"><b>${i+1}. ${esc(r.name)}</b> · ${esc(r.unit)}<br><span class="${VC[VOTES.indexOf(r.vote)]||''}">${esc(r.vote)}</span></div><button class="sm d" style="flex:0 0 auto" onclick="delResp('${r.uid}')">Xóa</button></div>
+  <div class="mut tm">Gửi lần đầu: ${fmt(r.firstAt||r.at)}${r.edits?` · Sửa lần cuối: ${fmt(r.at)} (${r.edits} lần sửa)`:''}</div>${itemsView(r)}</div>`});
+  return h+'</div>';
+}
+function peopleView(){
+  const people=ops.filter(o=>o.byForm&&Object.keys(o.byForm).length).map(o=>{
+    const fs=Object.keys(o.byForm).filter(k=>forms.find(f=>f.id===k)).map(k=>({f:forms.find(f=>f.id===k),r:o.byForm[k]}));
+    const last=Math.max(0,...fs.map(x=>x.r.at||0));return{o,fs,last}
+  }).filter(x=>x.fs.length).sort((a,b)=>b.last-a.last);
+  let h=`<div class="card"><h2>Thống kê theo người (${people.length})</h2><p class="mut">Mỗi dòng là một tài khoản đã gửi ý kiến, kèm thời gian gửi từng biểu mẫu.</p>`;
+  if(!people.length)h+='<div class="mut">Chưa có ai gửi ý kiến.</div>';
+  people.forEach(x=>{const nm=x.fs[0].r;h+=`<div class="rp"><b>${esc(nm.name)}</b> · ${esc(nm.unit)} <span class="pill">${x.fs.length} biểu mẫu</span>`+x.fs.map(y=>`<p class="tm">${esc(y.f.title)} — <span class="${VC[VOTES.indexOf(y.r.vote)]||''}">${esc(y.r.vote)}</span><br><span class="mut">Gửi: ${fmt(y.r.firstAt||y.r.at)}${y.r.edits?' · Sửa cuối: '+fmt(y.r.at)+' ('+y.r.edits+' lần)':''}</span></p>`).join('')+'</div>'});
+  return h+'</div>';
+}
+function delResp(u){ask('Xóa ý kiến này? Người điền sẽ có thể gửi lại.','Xóa',async()=>{
+  const d=cur(),o=ops.find(x=>x.id===u);if(!o)return;
+  try{const row=respsOf(d.id).find(x=>x.uid===u);if(!row) return;const {error}=await sb.rpc('admin_delete_opinion',{p_opinion_id:row._rowid});if(error)throw error;setNote('Đã xóa ý kiến.');await refreshCloud()}catch(e){setNote('Không xóa được: '+(e.message||e.code),1)}render(true)})}
+function delForm(){const d=cur();ask('Xóa biểu mẫu và toàn bộ ý kiến đã gửi? Không thể khôi phục.','Xóa hết',async()=>{
+  try{if(d.fileId)await deleteLocalFile(d.fileId).catch(()=>{});const {error}=await sb.rpc('admin_delete_form',{p_form_id:d.id});if(error)throw error;sel=null;setNote('Đã xóa biểu mẫu và các ý kiến liên quan.');await refreshCloud()}
+  catch(e){setNote('Không xóa được: '+(e.message||e.code),1)}render(true)})}
+
+
+/* ----- người điền ----- */
+function userView(){
+  let h='';
+  
+  if(!forms.length)return h+'<div class="card">Chưa có văn bản nào cần lấy ý kiến. Vui lòng quay lại sau.</div>';
+  forms.forEach(f=>{const m=mine(f.id);h+=`<div class="card doc ${f.id===sel?'on':''}" onclick="selectForm('${f.id}')"><b>${esc(f.title)}</b><span class="mut">${esc(f.number||'')}${f.deadline?' · Hạn góp ý: '+fd(f.deadline):''}</span> <span class="pill ${closed(f)?'shut':'open'}">${closed(f)?'Đã khóa':'Đang mở'}</span>${m?` <span class="pill v1">Bạn đã gửi ${fmt(m.at)}</span>`:''}</div>`});
+  const d=cur();if(!d)return h;
+  const m=mine(d.id),ok=unlocked.includes(d.id);
+  h+=`<div class="card"><h2>${esc(d.title)}</h2><div class="mut">${esc(d.number||'')}${d.deadline?' · Hạn góp ý: '+fd(d.deadline):''}</div>`;
+  if(closed(d)&&!m)return h+`<p>Biểu mẫu đã khóa${d.deadline?' (hết hạn góp ý ngày '+fd(d.deadline)+')':''}. Không nhận thêm ý kiến.</p></div>`;
+  if(!ok)return h+`<p class="mut">Nhập mật khẩu do Ban Chỉ đạo cung cấp để xem văn bản và gửi ý kiến.</p><label for="pwin">Mật khẩu</label><input id="pwin" type="password" autocomplete="off" onkeydown="if(event.key==='Enter')unlock()"><div style="margin-top:12px"><button class="p" onclick="unlock()">Vào biểu mẫu</button></div></div>`;
+  if(d.summary)h+=`<p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(d.summary)}</p>`;
+  if(/^https:\/\//.test(d.link||''))h+=`<p><a href="${esc(d.link)}" target="_blank" rel="noopener">Xem toàn văn văn bản</a></p>`;
+  if(d.fileId)h+=viewer(d);
+  h+='</div>';
+  if(closed(d)){
+    h+=`<div class="card"><h2>Ý kiến bạn đã gửi</h2><div class="msg">Biểu mẫu đã khóa, không sửa được nữa.</div><p><b>${esc(m.name)}</b> · ${esc(m.unit)}<br><span class="${VC[VOTES.indexOf(m.vote)]||''}">${esc(m.vote)}</span></p>${itemsView(m)}</div>`;
+    return h;
+  }
+  h+=`<div class="card" id="form"><h2>${m?'Sửa ý kiến của bạn':'Gửi ý kiến của bạn'}</h2>${m?`<p class="mut tm">Đã gửi lúc ${fmt(m.firstAt||m.at)}. Bạn có thể sửa đến hết hạn.</p>`:''}
+  <label for="fn">Họ và tên *</label><input id="fn" value="${esc(m?.name||prof.name||'')}" autocomplete="name">
+  <label for="fu">Đơn vị / chức vụ *</label><input id="fu" value="${esc(m?.unit||prof.unit||'')}">
+  <label for="fv">Ý kiến *</label><select id="fv">${VOTES.map(v=>`<option ${m?.vote===v?'selected':''}>${v}</option>`).join('')}</select>
+  <div id="items">${(m?getItems(m):[]).map((it,i)=>itemHtml(it,i+1)).join('')}</div><div style="margin-top:10px"><button onclick="addItem()">+ Thêm nội dung cần chỉnh sửa</button></div>
+  <label for="fc">Ý kiến chung (nếu có)</label><textarea id="fc">${esc(m?.general||'')}</textarea>
+  <div style="margin-top:12px"><button class="p" onclick="send()" ${canWrite?'':'disabled'}>${m?'Cập nhật ý kiến':'Gửi ý kiến'}</button></div></div>`;
+  return h;
+}
+async function unlock(){
+  const d=cur(),v=$('#pwin').value;
+  try{const {data,error}=await sb.rpc('public_verify_form_password',{p_form_id:d.id,p_password:v});if(error)throw error;if(!data)throw new Error('Mật khẩu chưa đúng.');unlocked.push(d.id);try{sessionStorage.setItem('unl',JSON.stringify([...new Set(unlocked)]))}catch(e){}formPasswords[d.id]=v;try{sessionStorage.setItem('form_passwords',JSON.stringify(formPasswords))}catch(e){}setNote('');}
+  catch(e){setNote(e.message==='Mật khẩu chưa đúng.'?e.message:'Không xác thực được: '+e.message,1)}
+  render(true)
+}
+
+const getItems=o=>o.items||[];
+function itemHtml(it,n){it=it||{};return `<div class="it"><div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b class="itn">Nội dung chỉnh sửa số ${n}</b><button class="sm" style="flex:0 0 auto" onclick="this.closest('.it').remove();numIt()">Xóa mục</button></div><label>Điều/khoản/mục</label><input class="il" value="${esc(it.loc)}"><label>Nội dung dự thảo cần chỉnh sửa</label><textarea class="io">${esc(it.old)}</textarea><label>Đề xuất chỉnh sửa (và lý do)</label><textarea class="in">${esc(it.sug)}</textarea></div>`}
+function addItem(){const n=document.querySelectorAll('#items .it').length+1;$('#items').insertAdjacentHTML('beforeend',itemHtml({},n));const e=document.querySelector('#items .it:last-child .il');if(e)e.focus()}
+function numIt(){document.querySelectorAll('#items .it').forEach((e,i)=>e.querySelector('.itn').textContent='Nội dung chỉnh sửa số '+(i+1))}
+function itemsView(o){let h='';getItems(o).forEach((it,i)=>{h+=`<div class="itv"><b>Nội dung chỉnh sửa ${i+1}</b>${it.loc?' · '+esc(it.loc):''}${it.old?`<p><span class="mut">Cần chỉnh sửa:</span> ${esc(it.old)}</p>`:''}${it.sug?`<p><span class="mut">Đề xuất:</span> ${esc(it.sug)}</p>`:''}</div>`});if(o.general)h+=`<p><span class="mut">Ý kiến chung:</span> ${esc(o.general)}</p>`;return h}
+async function send(){
+  const d=cur();if(!d||closed(d)){setNote('Biểu mẫu đã khóa.',1);return render(true)}
+  const name=$('#fn').value.trim(),unit=$('#fu').value.trim();
+  if(!name||!unit){setNote('Vui lòng nhập họ tên và đơn vị/chức vụ.',1);document.activeElement.blur();render(true);scrollTo(0,0);return}
+  const vote=$('#fv').value,general=$('#fc').value.trim(),items=[...document.querySelectorAll('#items .it')].map(e=>({loc:e.querySelector('.il').value.trim(),old:e.querySelector('.io').value.trim(),sug:e.querySelector('.in').value.trim()})).filter(i=>i.loc||i.old||i.sug);
+  if(vote!=='Đồng ý'&&!items.length&&!general){setNote('Vui lòng thêm nội dung cần chỉnh sửa hoặc ghi ý kiến chung.',1);document.activeElement.blur();render(true);scrollTo(0,0);return}
+  try{localStorage.setItem('prof',JSON.stringify({name,unit}))}catch(e){}
+  prof={name,unit};
+  const old=mine(d.id),now=Date.now();
+  const rec={name,unit,vote,items,general,firstAt:old?(old.firstAt||old.at):now,at:now,edits:old?(old.edits||0)+1:0};
+  try{const pw=formPasswords[d.id];if(!pw)throw new Error('Phiên xác thực biểu mẫu đã hết. Hãy nhập lại mật khẩu biểu mẫu.');const {error}=await sb.rpc('public_submit_opinion',{p_form_id:d.id,p_password:pw,p_participant_id:uid,p_payload:rec});if(error)throw error;setNote('Đã ghi nhận ý kiến của bạn lúc '+fmt(now)+'.');await refreshCloud()}
+  catch(e){setNote('Không gửi được: '+(e.message||e.code),1)}
+  document.activeElement.blur();render(true);scrollTo(0,0);
+}
+
+/* ----- xem tệp đính kèm ----- */
+function viewer(d){
+  const n=esc(d.fileName||'Tệp văn bản');
+  setTimeout(()=>loadLocalPreview(d.fileId,d.fileName||'',d.fileType||''),0);
+  return `<p style="margin:10px 0 6px"><b>Tệp đính kèm:</b> ${n}</p><div class="vw" id="vw"><div class="row" style="margin-bottom:8px"><button class="sm fsb" onclick="fsView()">Xem toàn màn hình</button><button class="sm" onclick="dlFile('${esc(d.fileId)}')">Tải về</button></div><div id="preview-${esc(d.fileId)}" class="mut">Đang tải phần xem trước…</div></div>`;
+}
+async function loadLocalPreview(id,name,type){try{const f=await getLocalFile(id),el=$('#preview-'+CSS.escape(id));if(!el)return;if(!f){el.textContent='Không tìm thấy tệp đính kèm.';return}const url=URL.createObjectURL(f.blob);if(type==='application/pdf'||name.toLowerCase().endsWith('.pdf'))el.innerHTML=`<iframe src="${url}" title="${esc(name)}"></iframe>`;else if((type||'').startsWith('image/'))el.innerHTML=`<img src="${url}" alt="${esc(name)}">`;else el.textContent='Tệp đã được lưu. Nhấn “Tải về” để mở bằng ứng dụng phù hợp.'}catch(e){const el=$('#preview-'+CSS.escape(id));if(el)el.textContent='Không xem trước được tệp: '+(e.message||e)}}
+function fsView(){const e=$('#vw');if(!e)return;const on=e.classList.toggle('full');const b=e.querySelector('.fsb');if(b)b.textContent=on?'Đóng toàn màn hình':'Xem toàn màn hình';document.body.style.overflow=on?'hidden':''}
+async function dlFile(id){const d=cur();try{const f=await getLocalFile(id);if(!f)throw new Error('Không tìm thấy tệp');await save(d.fileName||f.name||'van_ban',f.blob)}catch(e){setNote('Không tải được tệp: '+(e.message||e),1);render(true)}}
+async function save(filename,data){
+  try{const blob=data instanceof Blob?data:new Blob([data]);const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=filename;a.style.display='none';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
+  catch(e){setNote('Không tải được file: '+(e.message||e),1);render(true)}
+}
+
+/* ----- xuất Excel / Word (đúng mẫu đã gửi) ----- */
+function flat(list){
+  const r=[];
+  list.forEach((o,i)=>{
+    const rows=getItems(o).slice();
+    if(o.general)rows.push({loc:'Ý kiến chung',old:'',sug:o.general});
+    if(!rows.length)rows.push({});
+    rows.forEach((it,k)=>r.push({n:i+1,o,it,k}));
+  });
+  return r;
+}
+function exportXlsx(){
+  const d=cur(),list=respsOf(d.id);
+  const rows=[['TỔNG HỢP Ý KIẾN ĐÓNG GÓP DỰ THẢO VĂN BẢN'],['Văn bản: '+d.title+(d.number?' ('+d.number+')':'')],[],['STT','Họ và tên','Đơn vị/Chức vụ','Ý kiến','Điều/khoản/mục','Nội dung cần chỉnh sửa','Đề xuất chỉnh sửa','Thời gian gửi']];
+  flat(list).forEach(x=>rows.push([x.n,x.o.name,x.o.unit,x.o.vote,x.it.loc||'',x.it.old||'',x.it.sug||'',fmt(x.o.at)]));
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws['!cols']=[{wch:5},{wch:24},{wch:28},{wch:18},{wch:16},{wch:50},{wch:50},{wch:20}];
+  const sm=[['Ý kiến','Số lượng'],...VOTES.map(v=>[v,list.filter(o=>o.vote===v).length]),['Tổng số',list.length]];
+  const pr=[['STT','Họ và tên','Đơn vị/Chức vụ','Ý kiến','Gửi lần đầu','Sửa lần cuối','Số lần sửa'],...list.map((r,i)=>[i+1,r.name,r.unit,r.vote,fmt(r.firstAt||r.at),fmt(r.at),r.edits||0])];
+  const w3=XLSX.utils.aoa_to_sheet(pr);w3['!cols']=[{wch:5},{wch:24},{wch:28},{wch:18},{wch:20},{wch:20},{wch:10}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Ý kiến đóng góp');XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sm),'Thống kê');XLSX.utils.book_append_sheet(wb,w3,'Theo người');
+  save('Y_kien_'+slug(d.title)+'.xlsx',new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+async function exportDoc(){
+  const d=cur(),list=respsOf(d.id),c=VOTES.map(v=>list.filter(o=>o.vote===v).length),rows=flat(list);
+  const name='Tong_hop_y_kien_'+slug(d.title);
+  try{
+    if(typeof docx==='undefined')throw new Error('no docx lib');
+    const D=docx,F='Times New Roman',C=D.AlignmentType.CENTER,R=D.AlignmentType.RIGHT;
+    const P=(t,o={},r={})=>new D.Paragraph({spacing:{after:80},...o,children:[new D.TextRun({text:String(t??''),font:F,size:26,...r})]});
+    const none={style:D.BorderStyle.NONE,size:0,color:'FFFFFF'},nb={top:none,bottom:none,left:none,right:none};
+    const hcell=(w,kids)=>new D.TableCell({borders:nb,width:{size:w,type:D.WidthType.PERCENTAGE},children:kids});
+    const head=new D.Table({width:{size:100,type:D.WidthType.PERCENTAGE},borders:{...nb,insideHorizontal:none,insideVertical:none},rows:[new D.TableRow({children:[
+      hcell(40,[P('BAN CHỈ ĐẠO CHUYỂN ĐỔI SỐ',{alignment:C},{bold:true,size:24}),P('PHƯỜNG SA ĐÉC',{alignment:C},{bold:true,size:24})]),
+      hcell(60,[P('CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM',{alignment:C},{bold:true,size:24}),P('Độc lập – Tự do – Hạnh phúc',{alignment:C},{bold:true})])
+    ]})]});
+    const W=[700,2600,1500,1500,3900,4370];
+    const cell=(t,i,o={})=>new D.TableCell({width:{size:W[i],type:D.WidthType.DXA},margins:{top:60,bottom:60,left:80,right:80},...(o.sh?{shading:{type:D.ShadingType.CLEAR,fill:o.sh,color:'auto'}}:{}),
+      children:String(t??'').split('\n').map(s=>P(s,o.al?{alignment:o.al}:{},{size:24,bold:!!o.b}))});
+    const hdr=new D.TableRow({tableHeader:true,children:['STT','Họ tên, đơn vị','Ý kiến','Điều/khoản/mục','Nội dung cần chỉnh sửa','Đề xuất chỉnh sửa'].map((t,i)=>cell(t,i,{b:1,al:C,sh:'E2EFDA'}))});
+    const body=rows.map(x=>new D.TableRow({cantSplit:true,children:[
+      cell(x.k?'':x.n,0,{al:C}),cell(x.k?'':x.o.name+'\n'+x.o.unit,1),cell(x.k?'':x.o.vote,2),cell(x.it.loc||'',3),cell(x.it.old||'',4),cell(x.it.sug||'',5)]}));
+    const now=new Date();
+    const kids=[head,P(''),
+      P('Sa Đéc, ngày '+now.getDate()+' tháng '+(now.getMonth()+1)+' năm '+now.getFullYear(),{alignment:R},{italics:true}),
+      P('TỔNG HỢP Ý KIẾN ĐÓNG GÓP',{alignment:C},{bold:true,size:28}),
+      P('Dự thảo: '+d.title+(d.number?' ('+d.number+')':''),{alignment:C},{bold:true}),
+      P('I. Tình hình lấy ý kiến',{},{bold:true}),
+      P('Tổng số thành viên đã cho ý kiến: '+list.length+', trong đó: '+VOTES.map((v,i)=>c[i]+' '+v.toLowerCase()).join('; ')+'.',{alignment:D.AlignmentType.JUSTIFIED}),
+      P('II. Nội dung ý kiến đóng góp',{},{bold:true})];
+    if(list.length)kids.push(new D.Table({width:{size:14570,type:D.WidthType.DXA},columnWidths:W,layout:D.TableLayoutType.FIXED,rows:[hdr,...body]}));
+    else kids.push(P('Chưa có ý kiến đóng góp.',{},{italics:true}));
+    kids.push(P(''),P('CƠ QUAN THƯỜNG TRỰC',{alignment:R},{bold:true}),P('(Ký, ghi rõ họ tên)',{alignment:R},{italics:true}));
+    const doc=new D.Document({creator:'Cơ quan Thường trực',title:'Tổng hợp ý kiến đóng góp',sections:[{properties:{page:{size:{orientation:D.PageOrientation.LANDSCAPE},margin:{top:1134,bottom:1134,left:1134,right:1134}}},children:kids}]});
+    save(name+'.docx',await D.Packer.toBlob(doc));
+  }catch(e){
+    const td='style="border:1px solid #000;padding:4px;vertical-align:top"',x2=s=>esc(s||'').replace(/\n/g,'<br>');
+    const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><style>body{font-family:"Times New Roman";font-size:13pt}table{border-collapse:collapse;width:100%}@page{size:landscape}</style></head><body>
+<p align="center"><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM<br>Độc lập – Tự do – Hạnh phúc</b></p>
+<p align="center"><b>TỔNG HỢP Ý KIẾN ĐÓNG GÓP</b><br><b>Dự thảo: ${esc(d.title)}${d.number?' ('+esc(d.number)+')':''}</b></p>
+<p>Tổng số ý kiến: ${list.length}; trong đó: ${VOTES.map((v,i)=>c[i]+' '+v.toLowerCase()).join('; ')}.</p>
+<table><tr>${['STT','Họ tên, đơn vị','Ý kiến','Điều/khoản/mục','Nội dung cần chỉnh sửa','Đề xuất chỉnh sửa'].map(t=>`<td ${td}><b>${t}</b></td>`).join('')}</tr>
+${rows.map(x=>`<tr><td ${td}>${x.k?'':x.n}</td><td ${td}>${x.k?'':x2(x.o.name)+'<br>'+x2(x.o.unit)}</td><td ${td}>${x.k?'':x2(x.o.vote)}</td><td ${td}>${x2(x.it.loc)}</td><td ${td}>${x2(x.it.old)}</td><td ${td}>${x2(x.it.sug)}</td></tr>`).join('')}</table>
+<p align="right"><b>CƠ QUAN THƯỜNG TRỰC</b></p></body></html>`;
+    save(name+'.doc',new Blob(['﻿',html],{type:'application/msword'}));
+  }
+}
+init();
+</script>
