@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script type="text/javascript" src="https://gc.kis.v2.scr.kaspersky-labs.com/FD126C42-EBFA-4E12-B309-BB3FDD723AC1/main.js?attr=5Q2CqQs98oWAqIr9d5BX9vvqVeZvQ9K4WY_9SmeUtsVgFZdFZIDOBpBZqMCSkfApECt7op7eZ8EcKWbxxjFgL5BBWsgIr0LZuqZN2g2iTd4AyRh9RdOfO5-iqTN_iEk-_EfQ61zybba997f02U6RTSwZ0EaTW0VdZO0M7siKJUhg3nI0VUUTmUIXQKvS31E-Io7IH-VPiclTKoEbQ6ie-cfNVPsD9gqy6h843eJkCInG494fhxa_zlPg9VxP7OtQtPieXVxxN3arzaaSO36uKzfyK-R2j9fqoe92MnyyH7m2vTmyYp2Lai3xW2AfLbSS" charset="UTF-8"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/docx@7.8.2/build/index.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
@@ -53,9 +53,10 @@ button.sm{padding:5px 10px;font-size:13px}
 .bars{display:grid;gap:4px;margin-top:6px}
 .bar{display:grid;grid-template-columns:84px 1fr 28px;gap:8px;align-items:center;font-size:12px;color:var(--mut)}
 .bar i{display:block;height:10px;background:var(--pri);border-radius:3px;min-width:2px}
-.vw iframe{width:100%;height:70vh;border:1px solid var(--bd);border-radius:8px;background:#fff}.vw img{max-width:100%;border-radius:8px}
+.vw iframe{display:block;width:100%;height:70vh;min-height:420px;border:1px solid var(--bd);border-radius:8px;background:#fff}.vw img{display:block;width:auto;max-width:100%;height:auto;margin:0 auto;border-radius:8px}.vw .pdf-open{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}.vw .pdf-open a{display:inline-flex;align-items:center;justify-content:center;padding:9px 12px;border:1px solid var(--pri);border-radius:8px;color:var(--pri);font-weight:600;text-decoration:none;background:var(--soft)}.vw .preview-note{font-size:13px;color:var(--mut);margin:6px 0 10px;line-height:1.5}
 .vw.full{position:fixed;inset:0;z-index:50;background:var(--bg);padding:calc(env(safe-area-inset-top,0px) + 8px) 8px calc(env(safe-area-inset-bottom,0px) + 8px);display:flex;flex-direction:column}
 .vw.full iframe{height:auto;flex:1;min-height:0}
+@media(max-width:700px){.vw iframe{height:68vh;min-height:360px}.vw.full{padding-left:6px;padding-right:6px}.vw .pdf-open a{flex:1;text-align:center}}
 .modal{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px}
 .modal .card{max-width:420px;width:100%}
 footer{text-align:center;color:var(--mut);font-size:13px;padding:6px 16px 24px}
@@ -78,7 +79,7 @@ let db=null,uid='',canAdmin=true,canWrite=true,authUser=null,formPasswords={};
 let forms=[],ops=[],secrets={},adminCfg=null,cfgLoaded=false;
 let sel=null,ready=false,mode='user',adminOK=false,tab='forms',editing=null,note='',noteErr=false,pend=null,pending=false,showPw={};
 let unlocked=[],prof={name:'',unit:''};
-let recoveryEmail='',recoveryStage='login',adminList=[],recoveryResetToken='';
+let recoveryEmail='',recoveryStage='login',adminList=[];
 try{prof=JSON.parse(localStorage.getItem('prof')||'{}')}catch(e){}
 try{unlocked=JSON.parse(sessionStorage.getItem('unl')||'[]');formPasswords=JSON.parse(sessionStorage.getItem('form_passwords')||'{}')}catch(e){formPasswords={}}
 try{uid=localStorage.getItem('participant_id')||'';if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uid))uid=crypto.randomUUID();localStorage.setItem('participant_id',uid)}catch(e){uid='00000000-0000-4000-8000-000000000001'}
@@ -189,15 +190,12 @@ function showForgotAdminPw(){
   render(true);
 }
 async function sendRecoveryOtp(){
-  recoveryEmail=$('#recoveryEmail')?.value.trim().toLowerCase()||recoveryEmail;
+  recoveryEmail=$('#recoveryEmail')?.value.trim()||recoveryEmail;
   if(!/^\S+@\S+\.\S+$/.test(recoveryEmail)){setNote('Vui lòng nhập Gmail hợp lệ.',1);return render(true)}
   try{
-    const {data,error}=await sb.functions.invoke('admin-password-otp',{body:{action:'send',email:recoveryEmail}});
+    const {error}=await sb.auth.resetPasswordForEmail(recoveryEmail);
     if(error)throw error;
-    if(data?.error)throw new Error(data.error);
-    recoveryResetToken='';
-    recoveryStage='verify';
-    setNote(data?.message||'Nếu Gmail thuộc quản trị viên, mã OTP đã được gửi. Kiểm tra hộp thư và thư rác.',0);
+    recoveryStage='verify';setNote('Đã gửi mã xác minh. Mở email, lấy mã OTP và nhập bên dưới. Kiểm tra cả thư rác.',0);
   }catch(e){setNote('Không gửi được mã OTP: '+(e.message||e),1)}
   render(true);
 }
@@ -205,12 +203,8 @@ async function verifyRecoveryOtp(){
   const token=$('#recoveryOtp')?.value.trim()||'';
   if(!/^\d{6}$/.test(token)){setNote('Mã OTP phải gồm 6 chữ số.',1);return render(true)}
   try{
-    const {data,error}=await sb.functions.invoke('admin-password-otp',{body:{action:'verify',email:recoveryEmail,otp:token}});
-    if(error)throw error;
-    if(data?.error)throw new Error(data.error);
-    if(!data?.resetToken)throw new Error('Máy chủ không trả về mã xác nhận đặt lại mật khẩu.');
-    recoveryResetToken=data.resetToken;
-    recoveryStage='password';setNote('Mã OTP chính xác. Hãy đặt mật khẩu mới.',0);
+    const {data,error}=await sb.auth.verifyOtp({email:recoveryEmail,token,type:'recovery'});if(error)throw error;
+    authUser=data.user;recoveryStage='password';setNote('Mã OTP chính xác. Hãy đặt mật khẩu mới.',0);
   }catch(e){setNote('Mã OTP không hợp lệ hoặc đã hết hạn: '+(e.message||e),1)}
   render(true);
 }
@@ -218,14 +212,8 @@ async function saveRecoveredPassword(){
   const a=$('#recoveryPw')?.value||'',b=$('#recoveryPw2')?.value||'';
   if(a!==b){setNote('Hai mật khẩu nhập lại không trùng nhau.',1);return render(true)}
   if(!strongPw(a)){setNote(PWMSG,1);return render(true)}
-  if(!recoveryResetToken){setNote('Phiên xác minh đã hết. Vui lòng yêu cầu mã OTP mới.',1);recoveryStage='request';return render(true)}
-  try{
-    const {data,error}=await sb.functions.invoke('admin-password-otp',{body:{action:'update',email:recoveryEmail,resetToken:recoveryResetToken,password:a}});
-    if(error)throw error;
-    if(data?.error)throw new Error(data.error);
-    recoveryResetToken='';recoveryStage='login';mode='admin';
-    setNote('Đổi mật khẩu thành công. Hãy đăng nhập lại bằng mật khẩu mới.',0);
-  }catch(e){setNote('Không đổi được mật khẩu: '+(e.message||e),1)}
+  try{const {error}=await sb.auth.updateUser({password:a});if(error)throw error;await sb.auth.signOut({scope:'local'});authUser=null;adminOK=false;mode='admin';recoveryStage='login';setNote('Đổi mật khẩu thành công. Hãy đăng nhập lại bằng mật khẩu mới.',0)}
+  catch(e){setNote('Không đổi được mật khẩu: '+(e.message||e),1)}
   render(true);
 }
 
@@ -406,7 +394,28 @@ function viewer(d){
   setTimeout(()=>loadLocalPreview(d.fileId,d.fileName||'',d.fileType||''),0);
   return `<p style="margin:10px 0 6px"><b>Tệp đính kèm:</b> ${n}</p><div class="vw" id="vw"><div class="row" style="margin-bottom:8px"><button class="sm fsb" onclick="fsView()">Xem toàn màn hình</button><button class="sm" onclick="dlFile('${esc(d.fileId)}')">Tải về</button></div><div id="preview-${esc(d.fileId)}" class="mut">Đang tải phần xem trước…</div></div>`;
 }
-async function loadLocalPreview(id,name,type){try{const f=await getLocalFile(id),el=$('#preview-'+CSS.escape(id));if(!el)return;if(!f){el.textContent='Không tìm thấy tệp đính kèm.';return}const url=URL.createObjectURL(f.blob);if(type==='application/pdf'||name.toLowerCase().endsWith('.pdf'))el.innerHTML=`<iframe src="${url}" title="${esc(name)}"></iframe>`;else if((type||'').startsWith('image/'))el.innerHTML=`<img src="${url}" alt="${esc(name)}">`;else el.textContent='Tệp đã được lưu. Nhấn “Tải về” để mở bằng ứng dụng phù hợp.'}catch(e){const el=$('#preview-'+CSS.escape(id));if(el)el.textContent='Không xem trước được tệp: '+(e.message||e)}}
+async function loadLocalPreview(id,name,type){
+  const el=$('#preview-'+CSS.escape(id));
+  if(!el)return;
+  try{
+    el.textContent='Đang tải tài liệu…';
+    const f=await getLocalFile(id);
+    if(!f||!f.blob)throw new Error('Không tìm thấy tệp đính kèm.');
+    const mime=(type||f.type||f.blob.type||'').toLowerCase();
+    const isPdf=mime.includes('pdf')||(name||'').toLowerCase().endsWith('.pdf');
+    const url=URL.createObjectURL(f.blob);
+    if(isPdf){
+      el.innerHTML=`<div class="pdf-open"><a href="${url}" target="_blank" rel="noopener">Mở PDF trong tab mới</a><a href="${url}" download="${esc(name||'tai-lieu.pdf')}">Tải PDF</a></div><p class="preview-note">Nếu khung xem bên dưới trắng trên điện thoại, hãy nhấn “Mở PDF trong tab mới” để xem tài liệu bằng trình đọc PDF của trình duyệt.</p><iframe src="${url}#view=FitH" title="${esc(name||'Tài liệu PDF')}" loading="lazy" allow="fullscreen"></iframe>`;
+    }else if(mime.startsWith('image/')){
+      el.innerHTML=`<img src="${url}" alt="${esc(name||'Tệp đính kèm')}">`;
+    }else{
+      el.innerHTML=`<p class="preview-note">Tệp đã được lưu. Nhấn nút “Tải về” phía trên để mở bằng ứng dụng phù hợp.</p>`;
+    }
+  }catch(e){
+    const target=$('#preview-'+CSS.escape(id));
+    if(target)target.textContent='Không xem trước được tệp: '+(e.message||e);
+  }
+}
 function fsView(){const e=$('#vw');if(!e)return;const on=e.classList.toggle('full');const b=e.querySelector('.fsb');if(b)b.textContent=on?'Đóng toàn màn hình':'Xem toàn màn hình';document.body.style.overflow=on?'hidden':''}
 async function dlFile(id){const d=cur();try{const f=await getLocalFile(id);if(!f)throw new Error('Không tìm thấy tệp');await save(d.fileName||f.name||'van_ban',f.blob)}catch(e){setNote('Không tải được tệp: '+(e.message||e),1);render(true)}}
 async function save(filename,data){
