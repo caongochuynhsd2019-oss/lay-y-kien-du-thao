@@ -78,7 +78,7 @@ let db=null,uid='',canAdmin=true,canWrite=true,authUser=null,formPasswords={};
 let forms=[],ops=[],secrets={},adminCfg=null,cfgLoaded=false;
 let sel=null,ready=false,mode='user',adminOK=false,tab='forms',editing=null,note='',noteErr=false,pend=null,pending=false,showPw={};
 let unlocked=[],prof={name:'',unit:''};
-let recoveryEmail='',recoveryStage='login',adminList=[];
+let recoveryEmail='',recoveryStage='login',adminList=[],recoveryResetToken='';
 try{prof=JSON.parse(localStorage.getItem('prof')||'{}')}catch(e){}
 try{unlocked=JSON.parse(sessionStorage.getItem('unl')||'[]');formPasswords=JSON.parse(sessionStorage.getItem('form_passwords')||'{}')}catch(e){formPasswords={}}
 try{uid=localStorage.getItem('participant_id')||'';if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(uid))uid=crypto.randomUUID();localStorage.setItem('participant_id',uid)}catch(e){uid='00000000-0000-4000-8000-000000000001'}
@@ -189,12 +189,15 @@ function showForgotAdminPw(){
   render(true);
 }
 async function sendRecoveryOtp(){
-  recoveryEmail=$('#recoveryEmail')?.value.trim()||recoveryEmail;
+  recoveryEmail=$('#recoveryEmail')?.value.trim().toLowerCase()||recoveryEmail;
   if(!/^\S+@\S+\.\S+$/.test(recoveryEmail)){setNote('Vui lòng nhập Gmail hợp lệ.',1);return render(true)}
   try{
-    const {error}=await sb.auth.resetPasswordForEmail(recoveryEmail);
+    const {data,error}=await sb.functions.invoke('admin-password-otp',{body:{action:'send',email:recoveryEmail}});
     if(error)throw error;
-    recoveryStage='verify';setNote('Đã gửi mã xác minh. Mở email, lấy mã OTP và nhập bên dưới. Kiểm tra cả thư rác.',0);
+    if(data?.error)throw new Error(data.error);
+    recoveryResetToken='';
+    recoveryStage='verify';
+    setNote(data?.message||'Nếu Gmail thuộc quản trị viên, mã OTP đã được gửi. Kiểm tra hộp thư và thư rác.',0);
   }catch(e){setNote('Không gửi được mã OTP: '+(e.message||e),1)}
   render(true);
 }
@@ -202,8 +205,12 @@ async function verifyRecoveryOtp(){
   const token=$('#recoveryOtp')?.value.trim()||'';
   if(!/^\d{6}$/.test(token)){setNote('Mã OTP phải gồm 6 chữ số.',1);return render(true)}
   try{
-    const {data,error}=await sb.auth.verifyOtp({email:recoveryEmail,token,type:'recovery'});if(error)throw error;
-    authUser=data.user;recoveryStage='password';setNote('Mã OTP chính xác. Hãy đặt mật khẩu mới.',0);
+    const {data,error}=await sb.functions.invoke('admin-password-otp',{body:{action:'verify',email:recoveryEmail,otp:token}});
+    if(error)throw error;
+    if(data?.error)throw new Error(data.error);
+    if(!data?.resetToken)throw new Error('Máy chủ không trả về mã xác nhận đặt lại mật khẩu.');
+    recoveryResetToken=data.resetToken;
+    recoveryStage='password';setNote('Mã OTP chính xác. Hãy đặt mật khẩu mới.',0);
   }catch(e){setNote('Mã OTP không hợp lệ hoặc đã hết hạn: '+(e.message||e),1)}
   render(true);
 }
@@ -211,8 +218,14 @@ async function saveRecoveredPassword(){
   const a=$('#recoveryPw')?.value||'',b=$('#recoveryPw2')?.value||'';
   if(a!==b){setNote('Hai mật khẩu nhập lại không trùng nhau.',1);return render(true)}
   if(!strongPw(a)){setNote(PWMSG,1);return render(true)}
-  try{const {error}=await sb.auth.updateUser({password:a});if(error)throw error;await sb.auth.signOut({scope:'local'});authUser=null;adminOK=false;mode='admin';recoveryStage='login';setNote('Đổi mật khẩu thành công. Hãy đăng nhập lại bằng mật khẩu mới.',0)}
-  catch(e){setNote('Không đổi được mật khẩu: '+(e.message||e),1)}
+  if(!recoveryResetToken){setNote('Phiên xác minh đã hết. Vui lòng yêu cầu mã OTP mới.',1);recoveryStage='request';return render(true)}
+  try{
+    const {data,error}=await sb.functions.invoke('admin-password-otp',{body:{action:'update',email:recoveryEmail,resetToken:recoveryResetToken,password:a}});
+    if(error)throw error;
+    if(data?.error)throw new Error(data.error);
+    recoveryResetToken='';recoveryStage='login';mode='admin';
+    setNote('Đổi mật khẩu thành công. Hãy đăng nhập lại bằng mật khẩu mới.',0);
+  }catch(e){setNote('Không đổi được mật khẩu: '+(e.message||e),1)}
   render(true);
 }
 
