@@ -487,31 +487,33 @@ async function loadLocalPreview(id,name,type){
 
     if(isPdf){
       el.textContent = 'Đang tải tài liệu PDF…';
-      const {data,error} = await sb.storage
-        .from('lykd-draft-documents')
-        .createSignedUrl(id, 3600, {download: false});
-      if(error) throw error;
-      if(!data?.signedUrl) throw new Error('Không tạo được liên kết xem PDF.');
-
       if(!window.pdfjsLib) throw new Error('Chưa tải được công cụ đọc PDF. Hãy kiểm tra kết nối Internet rồi tải lại trang.');
       pdfjsLib.GlobalWorkerOptions.workerSrc =
         'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-      const pdfUrl = data.signedUrl;
+      // Lấy dữ liệu PDF từ Supabase rồi đưa thẳng vào PDF.js.
+      // Không điều hướng sang URL PDF nên trình duyệt Zalo không tự tải tệp xuống.
+      const {data:pdfBlob,error} = await sb.storage
+        .from('lykd-draft-documents')
+        .download(id);
+      if(error) throw error;
+      if(!pdfBlob) throw new Error('Không tải được dữ liệu PDF từ kho lưu trữ.');
+      const pdfBytes = new Uint8Array(await pdfBlob.arrayBuffer());
+
       el.innerHTML = `
         <div class="pdfjs-shell" id="pdfjs-shell">
           <div class="pdfjs-toolbar">
             <button type="button" onclick="pdfPrevPage()" aria-label="Trang trước">‹</button>
-            <span class="pdfjs-page-label" id="pdfjs-page-label">Trang 1 / …</span>
+            <span class="pdfjs-page-label" id="pdfjs-page-label">Đang tải trang…</span>
             <button type="button" onclick="pdfNextPage()" aria-label="Trang sau">›</button>
             <button type="button" onclick="pdfZoom(-0.2)" aria-label="Thu nhỏ">−</button>
             <button type="button" onclick="pdfZoom(0.2)" aria-label="Phóng to">+</button>
             <button type="button" onclick="pdfFitWidth()">Vừa màn hình</button>
+            <button type="button" onclick="fsView()">Toàn màn hình</button>
           </div>
           <div class="pdfjs-stage" id="pdfjs-stage"><div class="mut">Đang dựng trang PDF…</div></div>
-        </div>
-        <a class="pdfjs-fallback" href="${pdfUrl}" target="_blank" rel="noopener">Nếu không xem được, mở PDF bằng trình duyệt</a>`;
-      const task = pdfjsLib.getDocument({url:pdfUrl});
+        </div>`;
+      const task = pdfjsLib.getDocument({data:pdfBytes});
       const pdf = await task.promise;
       activePdfViewer = {pdf,page:1,scale:1,fitScale:1,rendering:false};
       const stage = $('#pdfjs-stage');
