@@ -55,7 +55,7 @@ button.sm{padding:5px 10px;font-size:13px}
 .bar i{display:block;height:10px;background:var(--pri);border-radius:3px;min-width:2px}
 .vw iframe{width:100%;height:70vh;min-height:420px;border:1px solid var(--bd);border-radius:8px;background:#fff}
 .vw img{display:block;max-width:100%;height:auto;border-radius:8px}
-.vw .pdf-open{display:inline-block;margin:8px 0;padding:9px 12px;border:1px solid var(--pri);border-radius:8px;color:var(--pri);text-decoration:none;font-weight:600}
+.vw .pdf-open{display:inline-block;margin:8px 8px 8px 0;padding:9px 12px;border:1px solid var(--pri);border-radius:8px;color:var(--pri);text-decoration:none;font-weight:600}.vw .pdf-actions{display:flex;flex-wrap:wrap;gap:6px}
 .vw .preview-note{font-size:13px;color:var(--mut);margin:4px 0 8px}
 .vw #preview-\{overflow-wrap:anywhere}
 @media(max-width:600px){.vw iframe{height:72vh;min-height:460px}.vw.full{padding:calc(env(safe-area-inset-top,0px) + 6px) 6px calc(env(safe-area-inset-bottom,0px) + 6px)}}
@@ -469,25 +469,37 @@ async function loadLocalPreview(id,name,type){
   if(!el) return;
 
   try{
-    const f = await getLocalFile(id);
-    if(!f){
-      el.textContent='Không tìm thấy tệp đính kèm.';
+    const mime = (type || '').toLowerCase();
+    const isPdf = mime.includes('pdf') || /\.pdf$/i.test(name || '');
+
+    // PDF: dùng URL ký trực tiếp từ Supabase Storage thay vì blob URL.
+    // Cách này tương thích tốt hơn với trình đọc PDF trên Safari/Chrome điện thoại.
+    if(isPdf){
+      el.textContent = 'Đang chuẩn bị tài liệu PDF…';
+      const {data,error} = await sb.storage
+        .from('lykd-draft-documents')
+        .createSignedUrl(id, 3600, {download: false});
+      if(error) throw error;
+      if(!data?.signedUrl) throw new Error('Không tạo được liên kết xem PDF.');
+
+      const pdfUrl = data.signedUrl;
+      el.innerHTML = `
+        <div class="pdf-actions">
+          <a class="pdf-open" href="${pdfUrl}" target="_blank" rel="noopener">Mở PDF để xem trên điện thoại</a>
+          <a class="pdf-open" href="${pdfUrl}" download="${esc(name || 'tai-lieu.pdf')}">Tải PDF</a>
+        </div>
+        <p class="preview-note">Nếu khung xem trước không hiển thị trên điện thoại, nhấn “Mở PDF để xem trên điện thoại”.</p>
+        <iframe src="${pdfUrl}#view=FitH" title="${esc(name || 'Tài liệu PDF')}" loading="lazy" allow="fullscreen"></iframe>`;
       return;
     }
 
-    const mime = type || f.type || f.blob.type || '';
-    const isPdf = mime==='application/pdf' || /\.pdf$/i.test(name||'');
-    const isImage = mime.startsWith('image/');
-
+    const f = await getLocalFile(id);
+    if(!f || !f.blob) throw new Error('Không tìm thấy tệp đính kèm.');
+    const actualMime = (mime || f.type || f.blob.type || '').toLowerCase();
     const url = URL.createObjectURL(f.blob);
 
-    if(isPdf){
-      el.innerHTML = `
-        <a class="pdf-open" href="${url}" target="_blank" rel="noopener">Mở tài liệu PDF trong tab mới</a>
-        <p class="preview-note">Nếu khung xem trước bên dưới trắng trên điện thoại, hãy nhấn “Mở tài liệu PDF trong tab mới”.</p>
-        <iframe src="${url}" title="${esc(name||'Tài liệu PDF')}" loading="lazy"></iframe>`;
-    }else if(isImage){
-      el.innerHTML = `<img src="${url}" alt="${esc(name||'Tệp đính kèm')}">`;
+    if(actualMime.startsWith('image/')){
+      el.innerHTML = `<img src="${url}" alt="${esc(name || 'Tệp đính kèm')}">`;
     }else{
       el.textContent='Tệp đã được lưu. Nhấn “Tải về” để mở bằng ứng dụng phù hợp.';
     }
